@@ -1,3 +1,4 @@
+import { deferTeamWebOnboarding } from "../team/directTeamWeb.logic";
 import { useDirectTeamWeb, usePrimaryTeamWebPending } from "../team/useDirectTeamWeb";
 import { RefreshIcon } from "~/components/ui/refresh-icon";
 import { useAtomValue } from "@effect/atom-react";
@@ -117,27 +118,30 @@ export function FirstRunGate({
       threads: soleThread === null ? [] : [soleThread],
     });
 
-  const { decision: nextDecision, persistCompletion } = primaryTeamPending
-    ? { decision: "pending" as const, persistCompletion: false }
-    : hostedStatic
-      ? resolveHostedFirstRunDecision(hydrated)
-      : resolveFirstRunDecision({
-          enabled,
-          hydrated,
-          completed: onboardingCompletedAt !== null,
-          bootstrapped,
-          authoritative: primaryShellLive,
-          workspaceAuthoritative: workspaceEvidenceLive,
-          workspaceProvenanceAuthoritative: isFirstRunWorkspaceProvenanceAuthoritative({
-            welcomeReceived: serverWelcome !== null,
-            bootstrapStatus: serverWelcome?.bootstrapStatus ?? null,
-          }),
-          catalogReady: environmentCatalogReady,
-          serverConfigAvailable: serverConfig !== null,
-          workspaceFresh,
-          projectCount: projects.length,
-          threadCount,
-        });
+  const normalDecision = hostedStatic
+    ? resolveHostedFirstRunDecision(hydrated)
+    : resolveFirstRunDecision({
+        enabled,
+        hydrated,
+        completed: onboardingCompletedAt !== null,
+        bootstrapped,
+        authoritative: primaryShellLive,
+        workspaceAuthoritative: workspaceEvidenceLive,
+        workspaceProvenanceAuthoritative: isFirstRunWorkspaceProvenanceAuthoritative({
+          welcomeReceived: serverWelcome !== null,
+          bootstrapStatus: serverWelcome?.bootstrapStatus ?? null,
+        }),
+        catalogReady: environmentCatalogReady,
+        serverConfigAvailable: serverConfig !== null,
+        workspaceFresh,
+        projectCount: projects.length,
+        threadCount,
+      });
+
+  const { decision: nextDecision, persistCompletion } = deferTeamWebOnboarding(
+    normalDecision,
+    primaryTeamPending,
+  );
 
   if (hydrated) {
     const transitioned = transitionFirstRunGateState(gateState, {
@@ -157,13 +161,13 @@ export function FirstRunGate({
 
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- timer gives up on a pending first-run decision after the timeout
   useEffect(() => {
-    if (!enabled || primaryTeamPending || decision !== "pending" || !hydrated) return;
+    if (!enabled || decision !== "pending" || !hydrated) return;
     const timer = window.setTimeout(
       () => setGateState((state) => transitionFirstRunGateState(state, { type: "timeout" })),
       FIRST_RUN_DECISION_TIMEOUT_MS,
     );
     return () => window.clearTimeout(timer);
-  }, [decision, enabled, hydrated, primaryTeamPending]);
+  }, [decision, enabled, hydrated]);
 
   // Setup opens by itself only from the home route. A direct link, such as
   // Settings, opens as asked so setup can never lock a user out of the app.

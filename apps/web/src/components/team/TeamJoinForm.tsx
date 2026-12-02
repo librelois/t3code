@@ -249,17 +249,27 @@ export function TeamJoinForm({
             <T>Cancel</T>
           </Button>
         ) : null}
-        <Button type="submit" disabled={submitting} data-testid="team-join-submit">
+        <Button
+          type="submit"
+          disabled={
+            submitting || (token.startsWith("t3team_reconnect_") && !preview?.prefilledPseudo)
+          }
+          data-testid="team-join-submit"
+        >
           {submitting ? (
             <>
               <Spinner />
               <T>Joining…</T>
             </>
           ) : token.startsWith("t3team_reconnect_") ? (
-            gt("Sign in as {pseudo}", {
-              pseudo: preview?.prefilledPseudo ?? "",
-              $id: "team.reconnect.confirm",
-            })
+            preview?.prefilledPseudo ? (
+              gt("Sign in as {pseudo}", {
+                pseudo: preview.prefilledPseudo,
+                $id: "team.reconnect.confirm",
+              })
+            ) : (
+              gt("Sign in")
+            )
           ) : (
             <T>Join team</T>
           )}

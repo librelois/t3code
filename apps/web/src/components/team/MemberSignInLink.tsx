@@ -23,6 +23,7 @@ export function MemberSignInLink({
     teamEnvironment.createMemberReconnectLink.permissionAtom(environmentId),
   );
   const run = useAtomCommand(teamEnvironment.createMemberReconnectLink);
+  const [pending, setPending] = useState(false);
   const [token, setToken] = useState<string | null>(null);
   if (
     !allowed ||
@@ -46,8 +47,12 @@ export function MemberSignInLink({
       <Button
         size="sm"
         variant="outline"
+        disabled={pending}
         onClick={async () => {
+          if (pending) return;
+          setPending(true);
           const result = await run({ environmentId, input: { memberId: member.id } });
+          setPending(false);
           if (result._tag === "Success") setToken(result.value.token);
         }}
       >
