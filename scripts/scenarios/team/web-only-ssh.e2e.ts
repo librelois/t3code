@@ -87,8 +87,10 @@ test("web-only member joins over a same-origin tunnel and reconnects to the same
     await row.getByRole("button", { name: "Sign-in link", exact: true }).click();
     const reconnect = new URL(
       await row.getByRole("textbox", { name: "Web sign-in link" }).inputValue(),
-    ).searchParams.get("reconnect")!;
-    await page.goto(`${tunnel.origin}/team/join?reconnect=${reconnect}`);
+    );
+    expect(reconnect.searchParams.has("reconnect")).toBe(false);
+    const reconnectToken = new URLSearchParams(reconnect.hash.slice(1)).get("reconnect")!;
+    await page.goto(`${tunnel.origin}/team/join#reconnect=${reconnectToken}`);
     await page.getByRole("button", { name: "Sign in as bob" }).click();
     await page.getByTestId("team-github-onboarding").waitFor({ state: "visible" });
     await page.getByTestId("team-github-skip").click();
@@ -109,7 +111,7 @@ test("web-only member joins over a same-origin tunnel and reconnects to the same
             body: JSON.stringify({ token, establishBrowserSession: true }),
           })
         ).status,
-      reconnect,
+      reconnectToken,
     );
     expect(reused).toBe(400);
   } finally {

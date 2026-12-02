@@ -77,6 +77,7 @@ export const layer = HttpApiBuilder.group(
       .handle(
         "previewReconnect",
         Effect.fn("environment.team.previewReconnect")(function* (args) {
+          yield* annotateEnvironmentRequest(args.endpoint.name);
           yield* appendCredentialResponseHeaders;
           return yield* teamService
             .previewReconnect(args.payload.token)
@@ -86,6 +87,7 @@ export const layer = HttpApiBuilder.group(
       .handle(
         "redeemReconnect",
         Effect.fn("environment.team.redeemReconnect")(function* (args) {
+          yield* annotateEnvironmentRequest(args.endpoint.name);
           const request = yield* HttpServerRequest.HttpServerRequest;
           if (args.payload.establishBrowserSession && args.headers.dpop)
             return yield* new TeamHttpBadRequestError({
@@ -140,6 +142,10 @@ export const layer = HttpApiBuilder.group(
                   }),
               ),
             );
+          if (args.payload.establishBrowserSession) {
+            const { accessToken: _accessToken, ...browserResult } = result;
+            return browserResult;
+          }
           return result;
         }),
       )
@@ -227,6 +233,10 @@ export const layer = HttpApiBuilder.group(
                   }),
               ),
             );
+          }
+          if (args.payload.establishBrowserSession) {
+            const { accessToken: _accessToken, ...browserResult } = result;
+            return browserResult;
           }
           return result;
         }),

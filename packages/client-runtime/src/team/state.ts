@@ -1131,6 +1131,11 @@ export const redeemTeamInviteAndConnectEffect = Effect.fn("clientRuntime.team.re
       },
     });
 
+    if (!redeemed.accessToken)
+      return yield* new ConnectionBlockedError({
+        reason: "configuration",
+        detail: "The server did not issue an access token.",
+      });
     const label = redeemed.team.name || descriptor.label;
     const route = {
       target: new BearerConnectionTarget({

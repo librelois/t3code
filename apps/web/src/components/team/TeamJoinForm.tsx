@@ -122,6 +122,10 @@ export function TeamJoinForm({
       return;
     }
 
+    const sameOrigin =
+      !isElectron &&
+      URL.canParse(trimmedServer) &&
+      new URL(trimmedServer).origin === window.location.origin;
     setSubmitting(true);
     onSubmittingChange?.(true);
     setErrorMessage(null);
@@ -129,8 +133,7 @@ export function TeamJoinForm({
       serverUrl: trimmedServer,
       token: trimmedToken,
       pseudo: normalizedPseudo,
-      establishBrowserSession:
-        !isElectron && new URL(trimmedServer).origin === window.location.origin,
+      establishBrowserSession: sameOrigin,
     });
     setSubmitting(false);
     onSubmittingChange?.(false);
@@ -138,8 +141,7 @@ export function TeamJoinForm({
     if (result._tag === "Success") {
       openTeamGitHubOnboarding(result.value.environmentId);
       onJoined(result.value);
-      if (!isElectron && new URL(trimmedServer).origin === window.location.origin)
-        window.location.assign("/");
+      if (sameOrigin) window.location.assign("/");
       return;
     }
     if (isAtomCommandInterrupted(result)) return;

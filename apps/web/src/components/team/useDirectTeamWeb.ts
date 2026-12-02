@@ -7,3 +7,9 @@ export function useDirectTeamWeb() {
   const states = useTeamStatesByEnvironment();
   return !isElectron && primaryId !== null && states.get(primaryId)?.team != null;
 }
+
+export function usePrimaryTeamWebPending() {
+  const primaryId = usePrimaryEnvironmentId();
+  const states = useTeamStatesByEnvironment();
+  return !isElectron && primaryId !== null && !states.has(primaryId);
+}

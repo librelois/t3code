@@ -1799,7 +1799,7 @@ export type TeamRedeemInviteRequest = typeof TeamRedeemInviteRequest.Type;
 export const TeamRedeemInviteResponse = Schema.Struct({
   team: TeamWorkspace,
   member: TeamMember,
-  accessToken: TrimmedNonEmptyString,
+  accessToken: Schema.optionalKey(TrimmedNonEmptyString),
   tokenType: Schema.Literals(["Bearer", "DPoP"]),
   expiresIn: Schema.Number,
   scopes: Schema.Array(AuthEnvironmentScope),

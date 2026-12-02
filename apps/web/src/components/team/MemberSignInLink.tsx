@@ -38,7 +38,7 @@ export function MemberSignInLink({
   const desktop = new URL("t3code-team://team/join");
   desktop.searchParams.set("server", baseUrl);
   if (token) {
-    web.searchParams.set("reconnect", token);
+    web.hash = new URLSearchParams({ reconnect: token }).toString();
     desktop.searchParams.set("reconnect", token);
   }
   return (

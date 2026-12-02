@@ -170,11 +170,13 @@ describe("TeamHttp", () => {
             expect(cookie).toContain("Path=/");
             expect(cookie).not.toContain("Secure");
             const browserResult = (yield* Effect.promise(() => browserRedeem.json())) as {
-              accessToken: string;
               member: { id: import("@t3tools/contracts").TeamMemberId };
             };
+            expect(browserResult).not.toHaveProperty("accessToken");
             const browserSession = yield* Effect.suspend(() =>
-              sessions.verify(browserResult.accessToken),
+              sessions.verify(
+                decodeURIComponent(cookie.split(";")[0]!.split("=").slice(1).join("=")),
+              ),
             );
             expect(browserSession.method).toBe("browser-session-cookie");
             const reconnect = yield* Effect.suspend(() =>
@@ -251,8 +253,10 @@ describe("TeamHttp", () => {
               requestContext,
             );
             expect(remoteResume.status).toBe(200);
-            expect(yield* Effect.promise(() => remoteResume.json())).toMatchObject({
+            const remoteResult = yield* Effect.promise(() => remoteResume.json());
+            expect(remoteResult).toMatchObject({
               tokenType: "DPoP",
+              expiresIn: expect.closeTo(3600, -1),
               member: { id: browserResult.member.id },
             });
             const revokedReconnect = yield* Effect.suspend(() =>

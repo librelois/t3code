@@ -1,4 +1,4 @@
-import { useDirectTeamWeb } from "./useDirectTeamWeb";
+import { useDirectTeamWeb, usePrimaryTeamWebPending } from "./useDirectTeamWeb";
 import { useAtomValue } from "@effect/atom-react";
 import { parseTeamJoinLink } from "@t3tools/contracts";
 import { useNavigate } from "@tanstack/react-router";
@@ -39,6 +39,7 @@ export function TeamUsageModeGate({
   readonly requireConnectedEnvironment?: boolean;
 }) {
   const directTeamWeb = useDirectTeamWeb();
+  const primaryTeamPending = usePrimaryTeamWebPending();
   const gt = useGT();
   const navigate = useNavigate();
   const hydrated = useClientSettingsHydrated();
@@ -90,6 +91,7 @@ export function TeamUsageModeGate({
   };
   if (
     directTeamWeb ||
+    primaryTeamPending ||
     !hydrated ||
     (requireConnectedEnvironment &&
       !environments.some((environment) => environment.connection.phase === "connected"))

@@ -19,9 +19,9 @@
     </p>
   </description>
   <launchable type="desktop-id">t3code-team.desktop</launchable>
-  <icon type="stock">t3code</icon>
+  <icon type="stock">t3code-team</icon>
   <provides>
-    <binary>t3code</binary>
+    <binary>t3code-team</binary>
   </provides>
   <categories>
     <category>Development</category>

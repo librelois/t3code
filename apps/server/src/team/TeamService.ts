@@ -533,7 +533,10 @@ export class TeamService extends Context.Service<
       readonly client: AuthClientMetadata;
       readonly establishBrowserSession?: boolean;
       readonly proofKeyThumbprint?: string;
-    }) => Effect.Effect<TeamRedeemInviteResponse, TeamOperationError>;
+    }) => Effect.Effect<
+      TeamRedeemInviteResponse & { readonly accessToken: string },
+      TeamOperationError
+    >;
     readonly getPublicDescriptor: () => Effect.Effect<
       { configured: boolean; name: string } | null,
       TeamOperationError
@@ -544,7 +547,10 @@ export class TeamService extends Context.Service<
       readonly client: AuthClientMetadata;
       readonly proofKeyThumbprint?: string;
       readonly establishBrowserSession?: boolean;
-    }) => Effect.Effect<TeamRedeemInviteResponse, TeamOperationError>;
+    }) => Effect.Effect<
+      TeamRedeemInviteResponse & { readonly accessToken: string },
+      TeamOperationError
+    >;
     readonly createView: (input: {
       readonly sessionId: AuthSessionId;
       readonly payload: TeamCreateViewInput;
@@ -3818,6 +3824,7 @@ const make = Effect.gen(function* () {
         });
       return { token, expiresAt };
     },
+    withMembershipMutationGate,
   );
   const previewReconnect = Effect.fn("TeamService.previewReconnect")(function* (token: string) {
     const { team, member, expiresAt } = yield* resolveReconnect(token, false);
@@ -3840,7 +3847,8 @@ const make = Effect.gen(function* () {
             : "bearer-access-token",
         client: input.client,
         scopes: scopesForTeamRole(member.role),
-        ttl: Duration.days(90),
+        ttl: input.proofKeyThumbprint ? RENEWABLE_ACCESS_TOKEN_TTL : Duration.days(90),
+        ...(input.proofKeyThumbprint ? { renewalWindow: RENEWABLE_SESSION_WINDOW } : {}),
         ...(input.proofKeyThumbprint ? { proofKeyThumbprint: input.proofKeyThumbprint } : {}),
       })
       .pipe(Effect.mapError(toInternalError));
@@ -3860,10 +3868,15 @@ const make = Effect.gen(function* () {
       member,
       accessToken: issued.token,
       tokenType: input.proofKeyThumbprint ? ("DPoP" as const) : ("Bearer" as const),
-      expiresIn: 90 * 86400,
+      expiresIn: Math.max(
+        1,
+        Math.floor(
+          (issued.expiresAt.epochMilliseconds - (yield* DateTime.now).epochMilliseconds) / 1000,
+        ),
+      ),
       scopes: [...issued.scopes],
     };
-  });
+  }, withMembershipMutationGate);
 
   const redeemInvite = Effect.fn("TeamService.redeemInvite")(function* (input: {
     readonly token: string;
