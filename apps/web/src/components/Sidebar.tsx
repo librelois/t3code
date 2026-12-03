@@ -649,6 +649,7 @@ function useSidebarThreads(input: {
   return {
     ...partition,
     threads,
+    overlaidThreads: teamFilteredThreads,
     workingShelfEnabled,
     searchableThreads: [
       ...pinnedThreads,
@@ -688,7 +689,9 @@ function useSidebarThreads(input: {
     pinnedKeys: pinnedThreads.map(threadShellKey),
     activeKeys: activeThreads.map(threadShellKey),
     pinnedKeysById: new Map(
-      threads.map((thread) => [threadShellKey(thread), thread.pinOrderKey ?? null] as const),
+      teamFilteredThreads.map(
+        (thread) => [threadShellKey(thread), thread.pinOrderKey ?? null] as const,
+      ),
     ),
     activeKeysById: new Map([
       ...threads.map((thread) => [threadShellKey(thread), thread.activeOrderKey ?? null] as const),
@@ -1422,6 +1425,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
 
   const {
     workingShelfEnabled,
+    overlaidThreads,
     pinnedThreads,
     draggableThreadKeys,
     activeReorderableThreadKeys,
@@ -2014,7 +2018,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     optimisticDrop !== null &&
     isOptimisticDropReleased({
       optimisticDrop,
-      threads,
+      threads: overlaidThreads,
       pinnedKeys,
       activeKeys,
       now: snoozeNow,
@@ -2278,7 +2282,13 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
           ? plan.assignments
           : [];
     if (
-      !(plan.kind === "pin" || plan.kind === "reorder-pinned"
+      !(plan.kind === "pin" ||
+      plan.kind === "reorder-pinned" ||
+      (plan.kind === "move-active" &&
+        plan.unpin &&
+        !plan.unsettle &&
+        !plan.unsnooze &&
+        plan.assignments.length === 0)
         ? [activeKey, ...assignments.map(({ id }) => id)].every((key) => {
             const thread = threadByKey.get(key);
             return (

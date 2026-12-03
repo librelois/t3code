@@ -625,6 +625,28 @@ test("unmodified upstream mobile client inherits member identity via standard pa
         );
         expect(pinnedIds(aliceSnapshot)).toEqual([]);
         yield* mobileClient[ORCHESTRATION_V2_WS_METHODS.dispatchCommand]({
+          type: "thread.settle",
+          commandId: CommandId.make("settle-member-pin"),
+          threadId: bobMobileThreadId,
+        });
+        expect(pinnedIds(yield* Effect.promise(readPins))).toEqual([aliceLockedThread!.id]);
+        yield* mobileClient[ORCHESTRATION_V2_WS_METHODS.dispatchCommand]({
+          type: "thread.unsettle",
+          reason: "user",
+          commandId: CommandId.make("undo-settle-member-pin"),
+          threadId: bobMobileThreadId,
+        });
+        yield* mobileClient[ORCHESTRATION_V2_WS_METHODS.dispatchCommand]({
+          type: "thread.pin",
+          commandId: CommandId.make("restore-member-pin"),
+          threadId: bobMobileThreadId,
+          orderKey: "a1",
+        });
+        expect(pinnedIds(yield* Effect.promise(readPins))).toEqual([
+          bobMobileThreadId,
+          aliceLockedThread!.id,
+        ]);
+        yield* mobileClient[ORCHESTRATION_V2_WS_METHODS.dispatchCommand]({
           type: "thread.unpin",
           commandId: CommandId.make("unpin-member-pin"),
           threadId: bobMobileThreadId,

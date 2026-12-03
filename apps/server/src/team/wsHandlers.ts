@@ -419,6 +419,12 @@ export const recordTeamDispatchEvents = (
   Effect.forEach(
     storedEvents,
     ({ event }) => {
+      if (event.type === "thread.settled" && command?.type === "thread.settle") {
+        return teamService.clearActorThreadPinAfterSettlement(
+          { kind: "session", sessionId },
+          command.threadId,
+        );
+      }
       if (event.type === "thread.created") {
         return teamService.recordThreadCreated({
           sessionId,

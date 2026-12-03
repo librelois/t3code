@@ -684,6 +684,17 @@ export const loadThreadSnoozes = Effect.fn("TeamMcpAccess.loadThreadSnoozes")(fu
     : yield* caller.value.teamService.listActorThreadSnoozes(caller.value.actor, threadIds);
 });
 
+export const settlementPinCleanup = Effect.fn("TeamMcpAccess.settlementPinCleanup")(function* (
+  threadId: ThreadId,
+) {
+  if ((yield* runnerMcpScope()) !== null) return Effect.void;
+  const caller = yield* resolveTeamMcpCaller();
+  if (Option.isNone(caller)) return Effect.void;
+  return caller.value.teamService
+    .clearActorThreadPinAfterSettlement(caller.value.actor, threadId)
+    .pipe(Effect.ignoreCause({ log: true }));
+});
+
 export const loadThreadPins = Effect.fn("TeamMcpAccess.loadThreadPins")(function* (
   threadIds?: ReadonlyArray<ThreadId>,
 ) {

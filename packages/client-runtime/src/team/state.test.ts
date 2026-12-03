@@ -2355,6 +2355,12 @@ describe("team client-runtime state and presentation", () => {
     });
     expect(pinned.pinnedByThreadId.get(syncedThreadId)).toEqual(pin);
     expect(
+      applyTeamStreamEvent(
+        { ...EMPTY_TEAM_ENVIRONMENT_STATE, pinnedByThreadId: new Map([[syncedThreadId, pin]]) },
+        { version: 1, type: "threadRemoved", payload: { threadId: syncedThreadId } },
+      ).pinnedByThreadId.size,
+    ).toBe(0);
+    expect(
       applyTeamStreamEvent(hubState, {
         version: 1,
         type: "threadPinUpdated",

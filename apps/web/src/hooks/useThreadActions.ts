@@ -14,6 +14,7 @@ import { canSnooze, threadWokeAt } from "@t3tools/client-runtime/state/thread-se
 import { threadRuntimeCanArchive } from "@t3tools/client-runtime/state/models";
 import {
   AuthOrchestrationOperateScope,
+  AuthOrchestrationReadScope,
   AuthSourceControlWriteScope,
   EnvironmentAuthorizationError,
   EnvironmentId,
@@ -393,10 +394,11 @@ export function useThreadActions() {
   const handleNewThread = useNewThreadHandler();
 
   const resolveThreadTarget = (target: ScopedThreadRef) => {
-    const thread = readThreadShell(target);
-    if (!thread) {
+    const raw = readThreadShell(target);
+    if (!raw) {
       return null;
     }
+    const thread = overlayTeamThreadSnooze(raw, readTeamThreadPinAccess(target)?.teamState);
     return {
       thread,
       threadRef: target,
@@ -894,6 +896,18 @@ export function useThreadActions() {
       action.finish();
       return result;
     }
+    const teamPin = readTeamThreadPinAccess(target);
+    if (
+      teamPin !== null &&
+      teamPin.teamEnvironmentId !== target.environmentId &&
+      teamPin.teamState.pinnedByThreadId.has(target.threadId)
+    ) {
+      const unpinResult = await updateTeamThreadPin(target, "unpin");
+      if (unpinResult?._tag === "Failure") {
+        action.finish();
+        return unpinResult;
+      }
+    }
     if (wokeAt !== null) {
       markThreadVisited(scopedThreadKey(target), wokeAt);
     }
@@ -907,8 +921,20 @@ export function useThreadActions() {
   };
 
   const confirmAndUnpinThread = async (target: ScopedThreadRef) => {
+    const pinAccess = readTeamThreadPinAccess(target);
     const permissionFailure =
-      readTeamThreadPinAccess(target) === null ? threadOperationFailure(target) : null;
+      pinAccess === null
+        ? threadOperationFailure(target)
+        : pinAccess.canPin
+          ? null
+          : AsyncResult.failure(
+              Cause.fail(
+                new EnvironmentAuthorizationError({
+                  message: m(msg("This connection cannot change threads.")),
+                  requiredScope: AuthOrchestrationReadScope,
+                }),
+              ),
+            );
     if (permissionFailure) return permissionFailure;
     const localApi = readLocalApi();
     const resolved = resolveThreadTarget(target);

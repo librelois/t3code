@@ -444,6 +444,7 @@ export function applyTeamStreamEvent(
         !hadAttribution &&
         !hadFollow &&
         !hadSnooze &&
+        !hadPin &&
         !turnsChanged &&
         !hadNotes &&
         !hadQueuedNotifications

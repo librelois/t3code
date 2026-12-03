@@ -550,8 +550,9 @@ export const layer = McpToolAccess.toLayer(ThreadToolkit, {
       }
       const common = { commandId: yield* newCommandId(), threadId: projection.thread.id };
       if (input.action === "settle") {
+        const onSettled = yield* TeamMcpAccess.settlementPinCleanup(common.threadId);
         return yield* threads
-          .settleThread({ ...common, byOwnAgent: caller?.id === projection.thread.id })
+          .settleThread({ ...common, byOwnAgent: caller?.id === projection.thread.id, onSettled })
           .pipe(Effect.mapError(dispatchFailure));
       }
       let command: OrchestrationV2Command;

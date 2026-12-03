@@ -770,14 +770,8 @@ export function useThreadLifecycle(input: ThreadLifecycleInput) {
       );
     },
     "thread.regenerateTitle": () => {
+      if (!readEnvironmentScope(environmentId, AuthOrchestrationOperateScope)) return false;
       if (!activeThreadShell || !activeThreadRef || !serverConfigLoaded) return;
-      if (
-        !(
-          readTeamThreadPinAccess(activeThreadRef)?.canPin ??
-          readEnvironmentScope(environmentId, AuthOrchestrationOperateScope)
-        )
-      )
-        return false;
       if (activeThreadShell.titleRegeneration != null) return;
       void regenerateThreadTitle({
         environmentId: activeThreadRef.environmentId,

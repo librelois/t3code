@@ -859,6 +859,9 @@ export class TeamRepository extends Context.Service<
     readonly threadExistsInProjection: (
       threadId: ThreadId,
     ) => Effect.Effect<boolean, TeamRepositoryError>;
+    readonly isThreadArchivedInProjection: (
+      threadId: ThreadId,
+    ) => Effect.Effect<boolean, TeamRepositoryError>;
     readonly isThreadDeletedInProjection: (
       threadId: ThreadId,
     ) => Effect.Effect<boolean, TeamRepositoryError>;
@@ -1661,6 +1664,7 @@ const make = Effect.gen(function* () {
             const updatedEnvironments: Array<TeamEnvironment> = [];
             if (input.status === "removed") {
               yield* sql`DELETE FROM team_thread_snoozes WHERE member_id = ${input.memberId}`;
+              yield* sql`DELETE FROM team_member_thread_pins WHERE member_id = ${input.memberId}`;
               const views = yield* sql<ViewRow>`
                 SELECT id, team_id, name, description, is_default,
                        read_roles_json, read_member_ids_json,
@@ -1812,6 +1816,7 @@ const make = Effect.gen(function* () {
               WHERE id = ${input.memberId} AND team_id = ${input.teamId}
             `;
             yield* sql`DELETE FROM team_thread_snoozes WHERE member_id = ${input.memberId}`;
+            yield* sql`DELETE FROM team_member_thread_pins WHERE member_id = ${input.memberId}`;
             yield* sql`
               DELETE FROM team_thread_follows
               WHERE member_id = ${input.memberId}
@@ -2056,6 +2061,7 @@ const make = Effect.gen(function* () {
                  OR author_member_id IN (SELECT id FROM team_members WHERE team_id = ${teamId})
             `;
             yield* sql`DELETE FROM team_thread_snoozes WHERE team_id = ${teamId}`;
+            yield* sql`DELETE FROM team_member_thread_pins WHERE team_id = ${teamId}`;
             yield* sql`DELETE FROM team_thread_meta WHERE team_id = ${teamId}`;
             yield* sql`DELETE FROM team_session_meta WHERE team_id = ${teamId}`;
             yield* sql`DELETE FROM team_invites WHERE team_id = ${teamId}`;
@@ -2706,6 +2712,7 @@ const make = Effect.gen(function* () {
           sql.withTransaction(
             Effect.gen(function* () {
               yield* sql`DELETE FROM team_thread_snoozes WHERE thread_id = ${threadId}`;
+              yield* sql`DELETE FROM team_member_thread_pins WHERE thread_id = ${threadId}`;
               yield* sql`DELETE FROM team_thread_meta WHERE thread_id = ${threadId}`;
               yield* sql`DELETE FROM team_thread_env_labels WHERE thread_id = ${threadId}`;
               yield* sql`DELETE FROM team_local_sync_watermarks WHERE thread_id = ${threadId}`;
@@ -2871,6 +2878,17 @@ const make = Effect.gen(function* () {
       },
     ),
 
+    isThreadArchivedInProjection: Effect.fn("TeamRepository.isThreadArchivedInProjection")(
+      function* (threadId) {
+        const rows = yield* runSql(
+          "isThreadArchivedInProjection",
+          sql<{
+            readonly thread_id: string;
+          }>`SELECT thread_id FROM orchestration_v2_projection_threads WHERE thread_id = ${threadId} AND archived_at IS NOT NULL LIMIT 1`,
+        );
+        return rows.length > 0;
+      },
+    ),
     isThreadDeletedInProjection: Effect.fn("TeamRepository.isThreadDeletedInProjection")(
       function* (threadId) {
         const rows = yield* runSql(
@@ -3081,7 +3099,11 @@ const make = Effect.gen(function* () {
         "setThreadPin",
         action === "reorder"
           ? sql<ThreadPinRow>`UPDATE team_member_thread_pins SET pin_order_key = ${orderKey ?? null}, updated_at = ${now} WHERE team_id = ${teamId} AND member_id = ${memberId} AND thread_id = ${threadId} RETURNING thread_id, pinned_at, pin_order_key`
-          : sql<ThreadPinRow>`INSERT INTO team_member_thread_pins (team_id, member_id, thread_id, pinned_at, pin_order_key, updated_at) VALUES (${teamId}, ${memberId}, ${threadId}, ${now}, ${orderKey ?? null}, ${now})
+          : sql<ThreadPinRow>`INSERT INTO team_member_thread_pins (team_id, member_id, thread_id, pinned_at, pin_order_key, updated_at) SELECT ${teamId}, ${memberId}, ${threadId}, ${now}, ${orderKey ?? null}, ${now}
+          WHERE EXISTS (SELECT 1 FROM team_members WHERE id = ${memberId} AND team_id = ${teamId} AND status = 'active')
+            AND (EXISTS (SELECT 1 FROM team_thread_meta WHERE thread_id = ${threadId} AND team_id = ${teamId})
+              OR EXISTS (SELECT 1 FROM orchestration_v2_projection_threads WHERE thread_id = ${threadId} AND deleted_at IS NULL))
+            AND NOT EXISTS (SELECT 1 FROM orchestration_v2_projection_threads WHERE thread_id = ${threadId} AND (deleted_at IS NOT NULL OR archived_at IS NOT NULL))
           ON CONFLICT(team_id, member_id, thread_id) DO UPDATE SET updated_at = excluded.updated_at RETURNING thread_id, pinned_at, pin_order_key`,
       );
       return rows[0] ? mapThreadPinRow(rows[0]) : null;

@@ -225,10 +225,13 @@ const loadSnoozeOverlay = (
     Effect.flatMap((rows) =>
       Effect.gen(function* () {
         const snooze = makeThreadSnoozeOverlay(rows);
+        const configured = yield* lookup.isTeamConfigured();
         const pin = makeThreadPinOverlay(
-          sessionId === undefined || lookup.listActorThreadPins === undefined
-            ? []
-            : yield* lookup.listActorThreadPins({ kind: "session", sessionId }, threadIds),
+          !configured
+            ? null
+            : sessionId === undefined || lookup.listActorThreadPins === undefined
+              ? []
+              : yield* lookup.listActorThreadPins({ kind: "session", sessionId }, threadIds),
         );
         return <T extends { readonly id: ThreadId }>(thread: T): T => pin(snooze(thread));
       }),

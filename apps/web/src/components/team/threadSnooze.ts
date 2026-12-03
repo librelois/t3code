@@ -136,13 +136,14 @@ export function updateTeamThreadPin(
 ) {
   const access = readTeamThreadPinAccess(ref);
   if (access === null) return null;
+  if (action === "reorder")
+    return runAtomCommand(appAtomRegistry, teamEnvironment.reorderPinnedThread, {
+      environmentId: access.teamEnvironmentId,
+      input: { threadId: ref.threadId, orderKey: orderKey ?? "" },
+    });
   return runAtomCommand(
     appAtomRegistry,
-    action === "pin"
-      ? teamEnvironment.pinThread
-      : action === "unpin"
-        ? teamEnvironment.unpinThread
-        : teamEnvironment.reorderPinnedThread,
+    action === "pin" ? teamEnvironment.pinThread : teamEnvironment.unpinThread,
     {
       environmentId: access.teamEnvironmentId,
       input: { threadId: ref.threadId, ...(orderKey === undefined ? {} : { orderKey }) },

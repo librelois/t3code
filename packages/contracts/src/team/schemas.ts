@@ -892,9 +892,14 @@ export const TeamThreadPinState = Schema.Struct({
 export type TeamThreadPinState = typeof TeamThreadPinState.Type;
 export const TeamThreadPinInput = Schema.Struct({
   threadId: ThreadId,
-  orderKey: Schema.optionalKey(Schema.String),
+  orderKey: Schema.optionalKey(TrimmedNonEmptyString),
 });
 export type TeamThreadPinInput = typeof TeamThreadPinInput.Type;
+export const TeamThreadPinReorderInput = Schema.Struct({
+  threadId: ThreadId,
+  orderKey: TrimmedNonEmptyString,
+});
+export type TeamThreadPinReorderInput = typeof TeamThreadPinReorderInput.Type;
 
 export const TeamThreadSnoozeState = Schema.Struct({
   threadId: ThreadId,

@@ -95,6 +95,7 @@ import {
   TeamThreadAttribution,
   TeamThreadFollowInput,
   TeamThreadPinInput,
+  TeamThreadPinReorderInput,
   TeamThreadPinState,
   TeamThreadSnoozeInput,
   TeamThreadUnsnoozeInput,
@@ -381,7 +382,7 @@ const WsTeamUnpinThreadRpc = Rpc.make(TEAM_WS_METHODS.teamUnpinThread, {
   error: TeamRpcError,
 });
 const WsTeamReorderPinnedThreadRpc = Rpc.make(TEAM_WS_METHODS.teamReorderPinnedThread, {
-  payload: TeamThreadPinInput,
+  payload: TeamThreadPinReorderInput,
   success: Schema.NullOr(TeamThreadPinState),
   error: TeamRpcError,
 });
