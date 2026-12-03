@@ -8,6 +8,7 @@ import * as Effect from "effect/Effect";
 import { AsyncResult, Atom, AtomRegistry } from "effect/reactivity";
 import {
   TeamId,
+  TeamEnvironmentRecordId,
   TeamMemberId,
   TeamViewId,
   TeamPseudo,
@@ -295,9 +296,13 @@ describe("ScheduledTasksSettings", () => {
     );
   });
 
-  it.each(["modo", "regular"] as const)(
-    "restricts shared single-account task controls for %s",
-    async (role) => {
+  it.each([
+    { role: "modo", attached: false },
+    { role: "regular", attached: false },
+    { role: "modo", attached: true },
+  ] as const)(
+    "restricts shared single-account task controls for $role (attached=$attached)",
+    async ({ role, attached }) => {
       setup();
       const teamId = TeamId.make("trusted");
       const viewId = TeamViewId.make("default");
@@ -316,6 +321,21 @@ describe("ScheduledTasksSettings", () => {
         type: "snapshot",
         payload: {
           singleAccountMode: true,
+          environments: attached
+            ? [
+                {
+                  id: TeamEnvironmentRecordId.make("runner"),
+                  teamId,
+                  environmentId,
+                  name: "Attached runner",
+                  isDefault: false,
+                  peerLinkId: null,
+                  accessRule: { roles: [role], memberIds: [] },
+                  createdAt: now,
+                  updatedAt: now,
+                },
+              ]
+            : [],
           team: {
             id: teamId,
             name: "Trusted",
@@ -344,7 +364,9 @@ describe("ScheduledTasksSettings", () => {
           latestTurnAttributions: [],
         },
       });
-      teamStates.set(environmentId, teamState);
+      const rpcEnvironmentId = attached ? EnvironmentId.make("hub") : environmentId;
+      permissions.set(rpcEnvironmentId, Atom.make(true));
+      teamStates.set(rpcEnvironmentId, teamState);
       await using screen = await render(<ScheduledTasksSettings />);
       if (role === "regular") {
         await expect.element(screen.getByRole("button", { name: "New task" })).toBeDisabled();

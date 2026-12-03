@@ -6,8 +6,28 @@ import { teamEnvironment, useTeamStatesByEnvironment } from "~/state/team";
 import { useAtomCommand } from "~/state/use-atom-command";
 
 const SHARE_DISABLED_EVENT = "t3:team-github-share-disabled";
+const SHARE_PREFERENCE_PREFIX = "t3:team-github-auto-share:";
+const disabledShares = new Set<string>();
+export function isTeamGitHubShareEnabled(teamId: string): boolean {
+  if (disabledShares.has(teamId)) return false;
+  try {
+    return window.localStorage.getItem(`${SHARE_PREFERENCE_PREFIX}${teamId}`) !== "false";
+  } catch {
+    return true;
+  }
+}
+export function setTeamGitHubShareEnabled(teamId: string, enabled: boolean) {
+  if (enabled) disabledShares.delete(teamId);
+  else disabledShares.add(teamId);
+  try {
+    window.localStorage.setItem(`${SHARE_PREFERENCE_PREFIX}${teamId}`, String(enabled));
+  } catch {
+    // Keep the in-memory preference when browser storage is unavailable.
+  }
+  if (!enabled) window.dispatchEvent(new CustomEvent(SHARE_DISABLED_EVENT, { detail: teamId }));
+}
 export function cancelPendingTeamGitHubShare(teamId: string) {
-  window.dispatchEvent(new CustomEvent(SHARE_DISABLED_EVENT, { detail: teamId }));
+  setTeamGitHubShareEnabled(teamId, false);
 }
 
 function ConnectedShare({
@@ -29,7 +49,12 @@ function ConnectedShare({
     };
     window.addEventListener(SHARE_DISABLED_EVENT, onDisable);
     void read({ environmentId: localEnvironmentId, input: { teamId } }).then((result) => {
-      if (connected && result._tag === "Success" && result.value !== null) {
+      if (
+        connected &&
+        isTeamGitHubShareEnabled(teamId) &&
+        result._tag === "Success" &&
+        result.value !== null
+      ) {
         return share({ environmentId, input: result.value });
       }
     });
@@ -45,20 +70,29 @@ export function TeamGitHubShareCoordinator() {
   const { environments } = useEnvironments();
   const localEnvironmentId = usePrimaryEnvironmentId();
   const states = useTeamStatesByEnvironment();
-  if (!isElectron || localEnvironmentId === null) return null;
+  const localEnvironment = environments.find(
+    (environment) => environment.environmentId === localEnvironmentId,
+  );
+  if (
+    !isElectron ||
+    localEnvironmentId === null ||
+    localEnvironment?.connection.phase !== "connected"
+  )
+    return null;
   return environments.map((environment) => {
     const state = states.get(environment.environmentId);
     if (
       environment.environmentId === localEnvironmentId ||
       environment.connection.phase !== "connected" ||
       !state?.singleAccountMode ||
+      !isTeamGitHubShareEnabled(state.team?.id ?? "") ||
       !state.team ||
       state.currentMember?.status !== "active"
     )
       return null;
     return (
       <ConnectedShare
-        key={environment.environmentId}
+        key={`${environment.environmentId}:${environment.connection.generation}:${localEnvironment.connection.generation}`}
         localEnvironmentId={localEnvironmentId}
         environmentId={environment.environmentId}
         teamId={state.team.id}

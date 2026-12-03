@@ -1799,8 +1799,7 @@ function ScheduledTaskEditorForm({
       ? teamState?.memberById.get(taskMeta.ownerMemberId)
       : teamState?.currentMember
     )?.pseudo ?? "me";
-  const singleAccountMode =
-    teamState?.singleAccountMode === true && rpcEnvironmentId === environmentId;
+  const singleAccountMode = teamState?.singleAccountMode === true;
   const ownerKind =
     draft.editingId !== null
       ? (taskMeta?.ownerKind ?? "team")

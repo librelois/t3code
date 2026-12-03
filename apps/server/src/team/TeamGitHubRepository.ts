@@ -1213,6 +1213,8 @@ const make = Effect.gen(function* () {
       "TeamGitHubRepository.updateMemberCredentialRefreshState",
     )(function* (input) {
       if (singleAccountMode) {
+        if (currentShare(input.memberId)?.secretKey !== input.expectedSecretKey)
+          return Option.none();
         const entry = [...shares.entries()].find(
           ([, record]) =>
             record.memberId === input.memberId && record.secretKey === input.expectedSecretKey,

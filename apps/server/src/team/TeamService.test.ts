@@ -102,18 +102,38 @@ describe("TeamService", () => {
     Effect.gen(function* () {
       const team = yield* TeamService.TeamService;
       const sessions = yield* SessionStore.SessionStore;
+      const desktop = yield* sessions.issue({ subject: "desktop-bootstrap" });
       const credential = { token: "local-pat" };
-      yield* team.saveLocalGitHubShare("remote-team", credential);
-      expect(yield* team.readLocalGitHubShare("remote-team")).toEqual(credential);
-      yield* team.clearLocalGitHubShare("remote-team");
-      expect(yield* team.readLocalGitHubShare("remote-team")).toBeNull();
+      yield* team.saveLocalGitHubShare(desktop.sessionId, "remote-team", credential);
+      expect(yield* team.readLocalGitHubShare(desktop.sessionId, "remote-team")).toEqual(
+        credential,
+      );
+      const remote = yield* sessions.issue({ subject: "paired-remote" });
+      expect(
+        (yield* Effect.result(team.readLocalGitHubShare(remote.sessionId, "remote-team")))._tag,
+      ).toBe("Failure");
+      expect(
+        (yield* Effect.result(
+          team.saveLocalGitHubShare(remote.sessionId, "remote-team", credential),
+        ))._tag,
+      ).toBe("Failure");
+      expect(
+        (yield* Effect.result(team.clearLocalGitHubShare(remote.sessionId, "remote-team")))._tag,
+      ).toBe("Failure");
+      expect(yield* team.readLocalGitHubShare(desktop.sessionId, "remote-team")).toEqual(
+        credential,
+      );
+      yield* team.clearLocalGitHubShare(desktop.sessionId, "remote-team");
+      expect(yield* team.readLocalGitHubShare(desktop.sessionId, "remote-team")).toBeNull();
       const session = yield* sessions.issue({ subject: "owner" });
       yield* team.initializeTeam({
         sessionId: session.sessionId,
         payload: { name: "Shared", ownerPseudo: "alice" },
       });
       expect(
-        (yield* Effect.result(team.saveLocalGitHubShare("remote-team", credential)))._tag,
+        (yield* Effect.result(
+          team.saveLocalGitHubShare(desktop.sessionId, "remote-team", credential),
+        ))._tag,
       ).toBe("Failure");
     }).pipe(Effect.scoped, Effect.provide(makeTestLayer(false, "desktop"))),
   );
@@ -368,7 +388,9 @@ describe("TeamService", () => {
       ).toBe("Failure");
 
       expect(
-        (yield* Effect.result(team.saveLocalGitHubShare(init.team.id, { token: "personal" })))._tag,
+        (yield* Effect.result(
+          team.saveLocalGitHubShare(session.sessionId, init.team.id, { token: "personal" }),
+        ))._tag,
       ).toBe("Failure");
     }).pipe(Effect.scoped, Effect.provide(makeTestLayer(false))),
   );

@@ -43,7 +43,7 @@ import { usePrimaryEnvironmentId } from "~/state/environments";
 import { useCopyToClipboard } from "~/hooks/useCopyToClipboard";
 import { m } from "~/i18n/messages";
 import { ensureLocalApi } from "~/localApi";
-import { teamEnvironment } from "~/state/team";
+import { teamEnvironment, useTeamStatesByEnvironment } from "~/state/team";
 import { useAtomCommand } from "~/state/use-atom-command";
 import { Badge } from "../ui/badge";
 import { Button } from "../ui/button";
@@ -53,7 +53,11 @@ import { Spinner } from "../ui/spinner";
 import { Switch } from "../ui/switch";
 import { toastManager } from "../ui/toast";
 import { SettingsRow, SettingsSection } from "../settings/settingsLayout";
-import { cancelPendingTeamGitHubShare } from "./TeamGitHubShareCoordinator";
+import {
+  cancelPendingTeamGitHubShare,
+  isTeamGitHubShareEnabled,
+  setTeamGitHubShareEnabled,
+} from "./TeamGitHubShareCoordinator";
 import { confirmTeamDestructiveAction } from "./confirmTeamDestructiveAction";
 
 const GITHUB_OAUTH_CALLBACK_PATH = "/api/team/github/oauth/callback";
@@ -116,13 +120,17 @@ export function TeamGitHubSettingsSection({
 }) {
   const gt = useGT();
   const localEnvironmentId = usePrimaryEnvironmentId();
+  const localTeamState = useTeamStatesByEnvironment().get(localEnvironmentId ?? environmentId);
   const canRemember =
     isElectron &&
     localEnvironmentId !== null &&
     localEnvironmentId !== environmentId &&
+    localTeamState?.team == null &&
     singleAccountMode &&
     teamId !== undefined;
-  const [rememberOnDevice, setRememberOnDevice] = useState(true);
+  const [rememberOnDevice, setRememberOnDevice] = useState(() =>
+    teamId ? isTeamGitHubShareEnabled(teamId) : true,
+  );
   const saveShare = useAtomCommand(teamEnvironment.saveLocalGitHubShare, { reportFailure: false });
   const clearShare = useAtomCommand(teamEnvironment.clearLocalGitHubShare, {
     reportFailure: false,
@@ -419,6 +427,20 @@ export function TeamGitHubSettingsSection({
     }
   };
 
+  const disableRememberedShare = async () => {
+    if (!canRemember || !teamId) return;
+    cancelPendingTeamGitHubShare(teamId);
+    setRememberOnDevice(false);
+    if (canSaveShare && localEnvironmentId) {
+      const cleared = await clearShare({ environmentId: localEnvironmentId, input: { teamId } });
+      if (cleared._tag === "Failure")
+        reportError(
+          gt("Could not disable GitHub auto-share on this device"),
+          squashAtomCommandFailure(cleared),
+        );
+    }
+  };
+
   const handleStartBrowserOAuth = async () => {
     setStartingOAuth(true);
     // Reserve a browser tab synchronously before awaiting the RPC so browsers do not block the popup.
@@ -437,6 +459,7 @@ export function TeamGitHubSettingsSection({
     });
     setStartingOAuth(false);
     if (result._tag === "Success") {
+      await disableRememberedShare();
       const authorizeUrl = result.value.authorizeUrl;
       setOAuthConfirmationCode("");
       setPendingOAuth({
@@ -532,6 +555,7 @@ export function TeamGitHubSettingsSection({
     const flow = result.value;
     setActiveDeviceFlow(flow);
     const abortController = new AbortController();
+    await disableRememberedShare();
     devicePollAbortRef.current = abortController;
 
     void (async () => {
@@ -681,18 +705,10 @@ export function TeamGitHubSettingsSection({
     );
     if (!confirmed) return;
 
-    if (canRemember && localEnvironmentId && teamId) {
-      const cleared = await clearShare({ environmentId: localEnvironmentId, input: { teamId } });
-      if (cleared._tag !== "Success") {
-        if (!isAtomCommandInterrupted(cleared))
-          reportError(
-            gt("Could not disable GitHub auto-share on this device"),
-            squashAtomCommandFailure(cleared),
-          );
-        return;
-      }
-    }
     if (teamId) cancelPendingTeamGitHubShare(teamId);
+    setRememberOnDevice(false);
+    // Local storage cleanup must never delay revoking the credential on the shared server.
+    void disableRememberedShare();
     setDisconnectingMine(true);
     stopDevicePolling();
     setActiveDeviceFlow(null);
@@ -824,6 +840,7 @@ export function TeamGitHubSettingsSection({
                 checked={rememberOnDevice}
                 onCheckedChange={(checked) => {
                   setRememberOnDevice(checked);
+                  if (teamId) setTeamGitHubShareEnabled(teamId, checked);
                   if (!checked && localEnvironmentId && teamId)
                     void clearShare({ environmentId: localEnvironmentId, input: { teamId } }).then(
                       (result) => {

@@ -1,10 +1,16 @@
 import { describe, expect, it, vi } from "vite-plus/test";
 import { EnvironmentId } from "@t3tools/contracts";
 import { render } from "../../../test/render";
-import { TeamGitHubShareCoordinator } from "./TeamGitHubShareCoordinator";
+import {
+  TeamGitHubShareCoordinator,
+  cancelPendingTeamGitHubShare,
+  setTeamGitHubShareEnabled,
+} from "./TeamGitHubShareCoordinator";
 
 const mocks = vi.hoisted(() => ({
   connected: true,
+  localConnected: false,
+  generation: 1,
   read: vi.fn(async () => ({ _tag: "Success", value: { token: "local-only-pat" } })),
   share: vi.fn(async () => ({ _tag: "Success" })),
 }));
@@ -14,8 +20,15 @@ vi.mock(import("~/state/environments"), () => ({
   useEnvironments: (() => ({
     environments: [
       {
+        environmentId: EnvironmentId.make("local"),
+        connection: { phase: mocks.localConnected ? "connected" : "reconnecting", generation: 1 },
+      },
+      {
         environmentId: EnvironmentId.make("shared"),
-        connection: { phase: mocks.connected ? "connected" : "reconnecting" },
+        connection: {
+          phase: mocks.connected ? "connected" : "reconnecting",
+          generation: mocks.generation,
+        },
       },
     ],
   })) as never,
@@ -40,9 +53,15 @@ vi.mock(import("~/state/use-atom-command"), () => ({
 describe("desktop GitHub auto-share", () => {
   it("reads only the local backend and re-shares on each remote reconnect", async () => {
     mocks.connected = true;
+    mocks.localConnected = false;
+    mocks.generation = 1;
+    setTeamGitHubShareEnabled("team", true);
     mocks.read.mockClear();
     mocks.share.mockClear();
     await using screen = await render(<TeamGitHubShareCoordinator />);
+    expect(mocks.read).not.toHaveBeenCalled();
+    mocks.localConnected = true;
+    await screen.rerender(<TeamGitHubShareCoordinator />);
     await expect.poll(() => mocks.share.mock.calls.length).toBe(1);
     expect(mocks.read).toHaveBeenCalledWith({ environmentId: "local", input: { teamId: "team" } });
     expect(mocks.share).toHaveBeenCalledWith({
@@ -54,5 +73,14 @@ describe("desktop GitHub auto-share", () => {
     mocks.connected = true;
     await screen.rerender(<TeamGitHubShareCoordinator />);
     await expect.poll(() => mocks.share.mock.calls.length).toBe(2);
+    mocks.generation += 1;
+    await screen.rerender(<TeamGitHubShareCoordinator />);
+    await expect.poll(() => mocks.share.mock.calls.length).toBe(3);
+    cancelPendingTeamGitHubShare("team");
+    mocks.generation += 1;
+    await screen.rerender(<TeamGitHubShareCoordinator />);
+    expect(mocks.share).toHaveBeenCalledTimes(3);
+    expect(window.localStorage.getItem("t3:team-github-auto-share:team")).toBe("false");
+    setTeamGitHubShareEnabled("team", true);
   });
 });
