@@ -28,6 +28,11 @@ import { AsyncResult } from "effect/reactivity";
 import { msg } from "gt-react";
 import { useRouter } from "@tanstack/react-router";
 
+import {
+  updateTeamThreadPin,
+  readTeamThreadPinAccess,
+  overlayTeamThreadSnooze,
+} from "../components/team/threadSnooze";
 import { getFallbackThreadIdAfterDelete, pinOrderKeyBetween } from "../components/Sidebar.logic";
 import { useComposerDraftStore } from "../composerDraftStore";
 import { environmentSession, readEnvironmentScope } from "../state/session";
@@ -129,7 +134,11 @@ export class ThreadSnoozeBlockedError extends Schema.TaggedError<ThreadSnoozeBlo
 
 function topOfPinnedRunOrderKey(): string | undefined {
   let firstKey: string | null = null;
-  for (const shell of readThreadShells()) {
+  for (const raw of readThreadShells()) {
+    const shell = overlayTeamThreadSnooze(
+      raw,
+      readTeamThreadPinAccess(scopeThreadRef(raw.environmentId, raw.id))?.teamState,
+    );
     if (shell.pinnedAt == null || shell.pinOrderKey == null) continue;
     if (firstKey === null || shell.pinOrderKey < firstKey) firstKey = shell.pinOrderKey;
   }
@@ -799,11 +808,15 @@ export function useThreadActions() {
         ),
       );
     }
-    const orderKey = opts.orderKey ?? topOfPinnedRunOrderKey();
+    const orderKey =
+      opts.orderKey ??
+      (readTeamThreadPinAccess(target) === null ? topOfPinnedRunOrderKey() : undefined);
     ThreadUndo.invalidate("pin", scopedThreadKey(target));
     // Pinning clears snooze, so older Settled or Snoozed undos would fight this pin.
     ThreadUndo.invalidate("settle", scopedThreadKey(target));
     ThreadUndo.invalidate("snooze", scopedThreadKey(target));
+    const teamPin = updateTeamThreadPin(target, "pin", orderKey);
+    if (teamPin !== null) return teamPin;
     return pinThreadMutation({
       environmentId: target.environmentId,
       input: {
@@ -830,13 +843,16 @@ export function useThreadActions() {
         ),
       );
     }
-    const thread = readThreadShell(target);
+    const access = readTeamThreadPinAccess(target);
+    const raw = readThreadShell(target);
+    const thread = raw ? overlayTeamThreadSnooze(raw, access?.teamState) : raw;
     const undoPlan = ThreadUndo.planThreadUndo("unpin", thread);
     const action = ThreadUndo.begin("pin", scopedThreadKey(target));
-    const result = await unpinThreadMutation({
-      environmentId: target.environmentId,
-      input: { threadId: target.threadId },
-    });
+    const result = await (updateTeamThreadPin(target, "unpin") ??
+      unpinThreadMutation({
+        environmentId: target.environmentId,
+        input: { threadId: target.threadId },
+      }));
     if (result._tag === "Success" && action.isCurrent()) {
       showThreadUndoNotice({
         action: "Unpinned",
@@ -891,7 +907,8 @@ export function useThreadActions() {
   };
 
   const confirmAndUnpinThread = async (target: ScopedThreadRef) => {
-    const permissionFailure = threadOperationFailure(target);
+    const permissionFailure =
+      readTeamThreadPinAccess(target) === null ? threadOperationFailure(target) : null;
     if (permissionFailure) return permissionFailure;
     const localApi = readLocalApi();
     const resolved = resolveThreadTarget(target);
@@ -921,6 +938,8 @@ export function useThreadActions() {
       );
     }
     ThreadUndo.invalidate("pin", scopedThreadKey(target));
+    const teamPin = updateTeamThreadPin(target, "reorder", orderKey);
+    if (teamPin !== null) return teamPin;
     return reorderPinnedThreadMutation({
       environmentId: target.environmentId,
       input: { threadId: target.threadId, orderKey },

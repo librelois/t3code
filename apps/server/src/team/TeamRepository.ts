@@ -30,6 +30,7 @@ import {
   type TeamScheduledTaskMeta,
   type TeamSessionBinding,
   type TeamThreadAttribution,
+  type TeamThreadPinState,
   type TeamThreadSnoozeState,
   type TeamThreadNote,
   type TeamThreadNoteStatus,
@@ -203,6 +204,16 @@ export interface TeamLocalSyncWatermark {
   readonly updatedAt: string;
 }
 
+interface ThreadPinRow {
+  readonly thread_id: string;
+  readonly pinned_at: string;
+  readonly pin_order_key: string | null;
+}
+const mapThreadPinRow = (row: ThreadPinRow): TeamThreadPinState => ({
+  threadId: ThreadId.make(row.thread_id),
+  pinnedAt: row.pinned_at,
+  pinOrderKey: row.pin_order_key,
+});
 interface ThreadSnoozeRow {
   readonly thread_id: string;
   readonly snoozed_until: string | null;
@@ -886,6 +897,19 @@ export class TeamRepository extends Context.Service<
       readonly teamId: TeamId;
       readonly segment: string;
     }) => Effect.Effect<Option.Option<ThreadId>, TeamRepositoryError>;
+    readonly listThreadPins: (
+      teamId: TeamId,
+      memberId: TeamMemberId,
+      threadIds?: ReadonlyArray<ThreadId>,
+    ) => Effect.Effect<ReadonlyArray<TeamThreadPinState>, TeamRepositoryError>;
+    readonly setThreadPin: (input: {
+      readonly teamId: TeamId;
+      readonly memberId: TeamMemberId;
+      readonly threadId: ThreadId;
+      readonly action: "pin" | "unpin" | "reorder";
+      readonly orderKey?: string;
+      readonly now: string;
+    }) => Effect.Effect<TeamThreadPinState | null, TeamRepositoryError>;
     readonly listThreadSnoozes: (
       teamId: TeamId,
       memberId: TeamMemberId,
@@ -3027,6 +3051,41 @@ const make = Effect.gen(function* () {
       },
     ),
 
+    listThreadPins: Effect.fn("TeamRepository.listThreadPins")(
+      function* (teamId, memberId, threadIds) {
+        if (threadIds?.length === 0) return [];
+        const rows = yield* runSql(
+          "listThreadPins",
+          sql<ThreadPinRow>`SELECT thread_id, pinned_at, pin_order_key FROM team_member_thread_pins WHERE team_id = ${teamId} AND member_id = ${memberId}
+        ${threadIds === undefined ? sql`` : sql`AND ${sql.in("thread_id", threadIds)}`}`,
+        );
+        return rows.map(mapThreadPinRow);
+      },
+    ),
+    setThreadPin: Effect.fn("TeamRepository.setThreadPin")(function* ({
+      teamId,
+      memberId,
+      threadId,
+      action,
+      orderKey,
+      now,
+    }) {
+      if (action === "unpin") {
+        yield* runSql(
+          "setThreadPin",
+          sql`DELETE FROM team_member_thread_pins WHERE team_id = ${teamId} AND member_id = ${memberId} AND thread_id = ${threadId}`,
+        );
+        return null;
+      }
+      const rows = yield* runSql(
+        "setThreadPin",
+        action === "reorder"
+          ? sql<ThreadPinRow>`UPDATE team_member_thread_pins SET pin_order_key = ${orderKey ?? null}, updated_at = ${now} WHERE team_id = ${teamId} AND member_id = ${memberId} AND thread_id = ${threadId} RETURNING thread_id, pinned_at, pin_order_key`
+          : sql<ThreadPinRow>`INSERT INTO team_member_thread_pins (team_id, member_id, thread_id, pinned_at, pin_order_key, updated_at) VALUES (${teamId}, ${memberId}, ${threadId}, ${now}, ${orderKey ?? null}, ${now})
+          ON CONFLICT(team_id, member_id, thread_id) DO UPDATE SET updated_at = excluded.updated_at RETURNING thread_id, pinned_at, pin_order_key`,
+      );
+      return rows[0] ? mapThreadPinRow(rows[0]) : null;
+    }),
     listThreadSnoozes: Effect.fn("TeamRepository.listThreadSnoozes")(
       function* (teamId, memberId, threadIds) {
         if (threadIds?.length === 0) return [];

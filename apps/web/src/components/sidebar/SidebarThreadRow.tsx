@@ -1,3 +1,4 @@
+import { readTeamThreadPinAccess } from "../team/threadSnooze";
 import { resolveTeamThreadSnoozeEligibility } from "../team/threadSnooze";
 import { teamEnvironment, useTeamThreadLocation } from "~/state/team";
 import { useAtomMount, useAtomValue } from "@effect/atom-react";
@@ -533,7 +534,11 @@ export function SortableThreadRow(
   const { listeners, setNodeRef, transform, transition, isDragging } = useSortable({
     id: sortableId,
     disabled:
-      sortableDisabled || !canOperateThread
+      sortableDisabled ||
+      !(
+        readTeamThreadPinAccess(scopeThreadRef(rowProps.thread.environmentId, rowProps.thread.id))
+          ?.canPin ?? canOperateThread
+      )
         ? SIDEBAR_SORTABLE_DRAG_DISABLED
         : SIDEBAR_SORTABLE_DRAG_ENABLED,
     animateLayoutChanges: animateSidebarLayoutChanges,
@@ -1269,7 +1274,9 @@ const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThreadRowP
   const showPin =
     props.isPinned && (!sortable?.isDragging || (props.dragOverPinned && props.dropVerb === null));
   const pinIndicator = showPin ? (
-    props.pinningSupported && canOperateThread && !sortable?.isDragging ? (
+    props.pinningSupported &&
+    (readTeamThreadPinAccess(threadRef)?.canPin ?? canOperateThread) &&
+    !sortable?.isDragging ? (
       <SharedTooltipTrigger
         render={
           <button
