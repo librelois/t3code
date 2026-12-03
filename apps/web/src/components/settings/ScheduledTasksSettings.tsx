@@ -537,8 +537,8 @@ export function ScheduledTasksSettings(target: {
           >
             <T>
               Personal scheduled tasks must run in your local environment. In a web-only session,
-              connect a local environment to use personal accounts. Owners and admins can create
-              team scheduled tasks on the shared server.
+              connect a local environment to use personal accounts. Owners, admins, and moderators
+              can create non-privileged team scheduled tasks on the shared server.
             </T>
           </p>
         ) : null}

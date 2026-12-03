@@ -10061,9 +10061,9 @@
   "5baf27d764acc26d": "Executa só quando todos os filtros correspondem. As outras requisições são registradas como filtradas. Separe os valores de “é um de” com vírgulas; um valor não pode conter vírgula.",
   "1abe7fdace9bed26": "Adicionar filtro",
   "ce5c81a41b72193a": "Nova tarefa",
+  "83622ecb89ecc9c5": "Personal scheduled tasks must run in your local environment. In a web-only session, connect a local environment to use personal accounts. Owners, admins, and moderators can create non-privileged team scheduled tasks on the shared server.",
   "58d9625d53534eab": "Nenhum ambiente disponível",
   "5a8eb023f363e0d8": "Conecte um ambiente para gerenciar tarefas agendadas.",
-  "30066d71d4239b12": "Personal scheduled tasks must run in your local environment. In a web-only session, connect a local environment to use personal accounts. Owners and admins can create team scheduled tasks on the shared server.",
   "5932e39f562fbbdf": "Escopo",
   "873ae13250e5bc5c": "Todos os ambientes",
   "8273d53bd6a6f665": [

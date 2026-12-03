@@ -31,6 +31,7 @@ import {
   canMemberInterruptTeamTurn,
   canMemberLeaveTeamThreadNote,
   canMemberManageTeamQueuedRun,
+  canManageTeamScheduledTasks,
   canMemberMutateTeamScheduledTask,
   canMemberPromoteTeamQueuedRun,
   canMemberReadTeamScheduledTask,
@@ -5637,6 +5638,7 @@ const make = Effect.gen(function* () {
           continue;
         }
         let canSeeWebhook = canMemberSeeTeamScheduledTaskWebhook({
+          singleAccountMode,
           member,
           environment,
           view,
@@ -5847,6 +5849,7 @@ const make = Effect.gen(function* () {
     const view = Option.getOrNull(viewOption) ?? Option.getOrNull(defaultViewOption);
     if (
       !canMemberSeeTeamScheduledTaskWebhook({
+        singleAccountMode,
         member,
         environment: metaEnvironment,
         view,
@@ -5950,7 +5953,8 @@ const make = Effect.gen(function* () {
       existingMeta?.ownerKind ??
       (args.existingTask !== null
         ? "team"
-        : (args.input.teamMeta?.ownerKind ?? (isTeamAdminOrOwner(member) ? "team" : "member")));
+        : (args.input.teamMeta?.ownerKind ??
+          (canManageTeamScheduledTasks(member.role, { singleAccountMode }) ? "team" : "member")));
     if (singleAccountMode && ownerKind === "member") {
       return yield* teamPostAuthError(personalScheduleMessage);
     }
@@ -5966,9 +5970,11 @@ const make = Effect.gen(function* () {
         "Scheduled task ownership cannot be changed or assigned to someone else.",
       );
     }
-    if (ownerKind === "team" && !isTeamAdminOrOwner(member)) {
+    if (ownerKind === "team" && !canManageTeamScheduledTasks(member.role, { singleAccountMode })) {
       return yield* teamPostAuthError(
-        "Only team owners and admins can create or edit team-owned scheduled tasks.",
+        singleAccountMode
+          ? "Only team owners, admins, and moderators can create or edit non-privileged team-owned scheduled tasks."
+          : "Only team owners and admins can create or edit team-owned scheduled tasks.",
       );
     }
     if (ownerKind === "member" && args.actor.kind === "team_automation") {
@@ -6019,6 +6025,7 @@ const make = Effect.gen(function* () {
         const existingView = Option.getOrNull(existingViewOpt) ?? Option.getOrNull(defaultViewOpt);
         if (
           !canMemberMutateTeamScheduledTask({
+            singleAccountMode,
             member,
             environment: existingEnv,
             view: existingView,
@@ -6185,7 +6192,14 @@ const make = Effect.gen(function* () {
         (Option.isNone(actor) ||
           actor.value.status !== "active" ||
           actor.value.teamId !== input.teamId ||
-          ((input.ownerKind === "team" || input.locked) && !isTeamAdminOrOwner(actor.value))))
+          (input.ownerKind === "team" &&
+            !canManageTeamScheduledTasks(actor.value.role, { singleAccountMode })) ||
+          ((input.locked ||
+            input.mcpAccessLevel === "elevated" ||
+            (Option.isSome(existing) &&
+              existing.value.ownerKind === "team" &&
+              (existing.value.locked || existing.value.mcpAccessLevel === "elevated"))) &&
+            !canManagePrivilegedTeamScheduledTasks(actor.value.role))))
     ) {
       return yield* new TeamRepository.TeamRepositoryError({
         operation: "persistScheduledTaskMeta",
@@ -6366,6 +6380,7 @@ const make = Effect.gen(function* () {
     if (
       (actor.kind === "team_automation" && meta.ownerKind === "member") ||
       !canMemberMutateTeamScheduledTask({
+        singleAccountMode,
         member,
         environment,
         view,

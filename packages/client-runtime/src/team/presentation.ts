@@ -6,6 +6,7 @@ import {
   canMemberInterruptTeamTurn,
   canMemberLeaveTeamThreadNote,
   canMemberManageTeamQueuedRun,
+  canManageTeamScheduledTasks,
   canMemberMutateTeamScheduledTask,
   canMemberPromoteTeamQueuedRun,
   canMemberReadTeamView,
@@ -1031,7 +1032,8 @@ export function canCurrentMemberCreateTeamScheduledTask(
   if (member === null || member.status !== "active") {
     return false;
   }
-  if (teamState.singleAccountMode && !isTeamAdminRole(member.role)) return false;
+  if (teamState.singleAccountMode && !canManageTeamScheduledTasks(member.role, teamState))
+    return false;
   const targetEnv =
     environmentId != null
       ? (teamState.environmentById.get(environmentId) ??
@@ -1082,6 +1084,7 @@ export function canCurrentMemberMutateTeamScheduledTask(input: {
     const view = teamState.viewById.get(meta.viewId) ?? resolveTeamDefaultView(teamState);
     if (
       !canMemberMutateTeamScheduledTask({
+        singleAccountMode: teamState.singleAccountMode ?? false,
         member,
         environment: metaEnvironment,
         view,

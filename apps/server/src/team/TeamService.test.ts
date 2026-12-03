@@ -118,6 +118,171 @@ describe("TeamService", () => {
     }).pipe(Effect.scoped, Effect.provide(makeTestLayer(false, "desktop"))),
   );
 
+  it.effect.each([false, true])(
+    "enforces moderator schedule rights with teamHubOnly=%s",
+    (teamHubOnly) =>
+      Effect.gen(function* () {
+        const service = yield* TeamService.TeamService;
+        const sessions = yield* SessionStore.SessionStore;
+        const ownerSession = yield* sessions.issue({ subject: "owner" });
+        const init = yield* service.initializeTeam({
+          sessionId: ownerSession.sessionId,
+          payload: { name: "Schedules", ownerPseudo: "alice" },
+        });
+        const invite = yield* service.createInvite({
+          sessionId: ownerSession.sessionId,
+          payload: { role: "modo", prefilledPseudo: "charlie" },
+        });
+        const redeemed = yield* service.redeemInvite({
+          token: invite.token,
+          pseudo: "charlie",
+          client: testClient,
+        });
+        const modoSession = yield* sessions.verify(redeemed.accessToken);
+        const regularInvite = yield* service.createInvite({
+          sessionId: ownerSession.sessionId,
+          payload: { role: "regular", prefilledPseudo: "bob" },
+        });
+        const regular = yield* service.redeemInvite({
+          token: regularInvite.token,
+          pseudo: "bob",
+          client: testClient,
+        });
+        const regularSession = yield* sessions.verify(regular.accessToken);
+        const input = {
+          title: "Triage",
+          prompt: "Check issues",
+          enabled: true,
+          teamMeta: { ownerKind: "team" as const },
+          schedule: { type: "webhook" as const, signature: null },
+          projectId: ProjectId.make("schedule-project"),
+          threadId: null,
+          workspaceStrategy: { type: "root" as const },
+          modelSelection: {
+            instanceId: ProviderInstanceId.make(`team:${init.team.id}:shared`),
+            model: "default",
+          },
+          runtimeMode: "full-access" as const,
+          interactionMode: "default" as const,
+          creationSource: "web" as const,
+        };
+        const authorize = (sessionId: AuthSessionId, teamMeta = input.teamMeta) =>
+          service.authorizeScheduledTaskUpsert({
+            sessionId,
+            input: { ...input, teamMeta },
+            existingTask: null,
+          });
+        expect((yield* Effect.result(authorize(modoSession.sessionId)))._tag).toBe(
+          teamHubOnly ? "Failure" : "Success",
+        );
+        expect((yield* Effect.result(authorize(regularSession.sessionId)))._tag).toBe("Failure");
+        const plan = Option.getOrThrow(yield* authorize(ownerSession.sessionId));
+        const id = ScheduledTaskId.make("team-schedule");
+        yield* service.saveScheduledTaskMeta({ ...plan, taskId: id });
+        for (const action of ["manage", "pause", "delete"] as const) {
+          expect(
+            (yield* Effect.result(
+              service.assertCanMutateScheduledTask(modoSession.sessionId, id, null, { action }),
+            ))._tag,
+          ).toBe(!teamHubOnly || action === "pause" ? "Success" : "Failure");
+        }
+        expect(
+          (yield* Effect.result(
+            service.assertCanMutateScheduledTask(modoSession.sessionId, id, null, {
+              isRunNow: true,
+            }),
+          ))._tag,
+        ).toBe(teamHubOnly ? "Failure" : "Success");
+        expect(
+          (yield* Effect.result(
+            service.assertCanReadScheduledTaskWebhooks(modoSession.sessionId, id),
+          ))._tag,
+        ).toBe(teamHubOnly ? "Failure" : "Success");
+        expect(
+          (yield* Effect.result(
+            service.saveScheduledTaskMeta({
+              ...plan,
+              taskId: id,
+              actorMemberId: redeemed.member.id,
+            }),
+          ))._tag,
+        ).toBe(teamHubOnly ? "Failure" : "Success");
+        if (!teamHubOnly) {
+          const { teamMeta: _teamMeta, ...withoutOwnerKind } = input;
+          expect(
+            Option.getOrThrow(
+              yield* service.authorizeScheduledTaskUpsert({
+                sessionId: modoSession.sessionId,
+                input: withoutOwnerKind,
+                existingTask: null,
+              }),
+            ).ownerKind,
+          ).toBe("team");
+          for (const sessionId of [
+            ownerSession.sessionId,
+            modoSession.sessionId,
+            regularSession.sessionId,
+          ]) {
+            expect(
+              (yield* Effect.result(
+                service.authorizeScheduledTaskUpsert({
+                  sessionId,
+                  input: { ...input, teamMeta: { ownerKind: "member" } },
+                  existingTask: null,
+                }),
+              ))._tag,
+            ).toBe("Failure");
+          }
+        }
+        for (const privilege of [{ locked: true }, { mcpAccessLevel: "elevated" as const }]) {
+          expect(
+            (yield* Effect.result(
+              service.authorizeScheduledTaskUpsert({
+                sessionId: modoSession.sessionId,
+                input: { ...input, teamMeta: { ...input.teamMeta, ...privilege } },
+                existingTask: null,
+              }),
+            ))._tag,
+          ).toBe("Failure");
+          yield* service.saveScheduledTaskMeta({
+            ...plan,
+            taskId: id,
+            locked: privilege.locked ?? false,
+            mcpAccessLevel: privilege.mcpAccessLevel ?? "minimal",
+          });
+          for (const action of ["manage", "delete"] as const)
+            expect(
+              (yield* Effect.result(
+                service.assertCanMutateScheduledTask(modoSession.sessionId, id, null, { action }),
+              ))._tag,
+            ).toBe("Failure");
+          yield* service.assertCanMutateScheduledTask(modoSession.sessionId, id, null, {
+            action: "pause",
+          });
+          expect(
+            (yield* Effect.result(
+              service.assertCanMutateScheduledTask(modoSession.sessionId, id, null, {
+                isRunNow: true,
+              }),
+            ))._tag,
+          ).toBe("Failure");
+          expect(
+            (yield* Effect.result(
+              service.assertCanReadScheduledTaskWebhooks(modoSession.sessionId, id),
+            ))._tag,
+          ).toBe("Failure");
+          expect(
+            (yield* Effect.result(
+              service.saveScheduledTaskMeta({
+                ...plan,
+                taskId: id,
+                actorMemberId: redeemed.member.id,
+              }),
+            ))._tag,
+          ).toBe("Failure");
+        }
+      }).pipe(Effect.scoped, Effect.provide(makeTestLayer(teamHubOnly))),
+  );
   it.effect("single-account teams reject personal schedules and local token persistence", () =>
     Effect.gen(function* () {
       const team = yield* TeamService.TeamService;

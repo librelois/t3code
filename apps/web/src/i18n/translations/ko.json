@@ -10018,9 +10018,9 @@
   "5baf27d764acc26d": "모든 필터가 일치할 때만 실행합니다. 다른 요청은 필터링됨으로 기록됩니다. “다음 중 하나” 값은 쉼표로 구분하며, 값에는 쉼표를 넣을 수 없습니다.",
   "1abe7fdace9bed26": "필터 추가",
   "ce5c81a41b72193a": "새 작업",
+  "83622ecb89ecc9c5": "Personal scheduled tasks must run in your local environment. In a web-only session, connect a local environment to use personal accounts. Owners, admins, and moderators can create non-privileged team scheduled tasks on the shared server.",
   "58d9625d53534eab": "사용 가능한 환경이 없습니다",
   "5a8eb023f363e0d8": "예약된 작업을 관리하려면 환경을 연결하세요.",
-  "30066d71d4239b12": "Personal scheduled tasks must run in your local environment. In a web-only session, connect a local environment to use personal accounts. Owners and admins can create team scheduled tasks on the shared server.",
   "5932e39f562fbbdf": "범위",
   "873ae13250e5bc5c": "모든 환경",
   "8273d53bd6a6f665": [

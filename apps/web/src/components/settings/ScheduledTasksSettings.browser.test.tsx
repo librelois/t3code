@@ -1,7 +1,16 @@
+import {
+  applyTeamStreamEvent,
+  EMPTY_TEAM_ENVIRONMENT_STATE,
+  type TeamEnvironmentState,
+} from "@t3tools/client-runtime/team";
 import { RegistryContext } from "@effect/atom-react";
 import * as Effect from "effect/Effect";
 import { AsyncResult, Atom, AtomRegistry } from "effect/reactivity";
 import {
+  TeamId,
+  TeamMemberId,
+  TeamViewId,
+  TeamPseudo,
   DEFAULT_UNIFIED_SETTINGS,
   EnvironmentId,
   ProjectId,
@@ -82,7 +91,15 @@ function taskList(id: string) {
   return created;
 }
 
+const teamStates = new Map<EnvironmentId, TeamEnvironmentState>();
+
+vi.mock(import("../../state/team"), async (original) => ({
+  ...(await original()),
+  useTeamStatesByEnvironment: () => teamStates,
+}));
+
 function setup() {
+  teamStates.clear();
   state.connected = true;
   state.tasksLoaded = true;
   state.remove.mockReset().mockReturnValue(Effect.succeed({ id: task.id }));
@@ -278,6 +295,76 @@ describe("ScheduledTasksSettings", () => {
     );
   });
 
+  it.each(["modo", "regular"] as const)(
+    "restricts shared single-account task controls for %s",
+    async (role) => {
+      setup();
+      const teamId = TeamId.make("trusted");
+      const viewId = TeamViewId.make("default");
+      const now = "2026-12-03T00:00:00.000Z";
+      const member = {
+        id: TeamMemberId.make("member"),
+        teamId,
+        pseudo: TeamPseudo.make("charlie"),
+        role,
+        status: "active" as const,
+        createdAt: now,
+        updatedAt: now,
+      };
+      const teamState = applyTeamStreamEvent(EMPTY_TEAM_ENVIRONMENT_STATE, {
+        version: 1,
+        type: "snapshot",
+        payload: {
+          singleAccountMode: true,
+          team: {
+            id: teamId,
+            name: "Trusted",
+            defaultViewId: viewId,
+            createdAt: now,
+            updatedAt: now,
+          },
+          currentMember: member,
+          members: [member],
+          views: [
+            {
+              id: viewId,
+              teamId,
+              name: "Default",
+              description: null,
+              isDefault: true,
+              readRule: { roles: [role], memberIds: [] },
+              postRule: { roles: [role], memberIds: [] },
+              createdAt: now,
+              updatedAt: now,
+            },
+          ],
+          invites: [],
+          threadAttributions: [],
+          followedThreadIds: [],
+          latestTurnAttributions: [],
+        },
+      });
+      teamStates.set(environmentId, teamState);
+      await using screen = await render(<ScheduledTasksSettings />);
+      if (role === "regular") {
+        await expect.element(screen.getByRole("button", { name: "New task" })).toBeDisabled();
+      } else {
+        await screen.getByRole("button", { name: "New task" }).click();
+        await expect
+          .element(page.getByTestId("single-account-shared-accounts-warning"))
+          .toBeVisible();
+        await expect
+          .element(page.getByRole("combobox", { name: "Scheduled task ownership" }))
+          .not.toBeInTheDocument();
+        await expect
+          .element(page.getByTestId("scheduled-task-team-locked"))
+          .not.toBeInTheDocument();
+        await expect
+          .element(page.getByTestId("scheduled-task-team-mcp-access"))
+          .not.toBeInTheDocument();
+      }
+    },
+  );
   it.each([false, true])(
     "keeps model options when the same model is reselected (existing task: %s)",
     async (editing) => {
