@@ -1,5 +1,17 @@
 # Teams Architecture & Technical Specification
 
+## Single-Account (Trusted Team) and Split Hub/Runner
+
+Without `--team-hub-only`, a configured Team Server runs in **Single-Account (Trusted Team)** mode: one OS account, one server process, with agents running on that account. There is no OS-level privilege separation between agents and the team control plane. Use it only when every teammate is trusted; agents can access the server account's files and processes.
+
+Personal GitHub PAT, OAuth, and GitHub App user credentials stay in server memory, bound to the WebSocket session that shared them. Closing the app or losing its last socket immediately removes that session's access and refresh tokens and revokes its member's active GitHub leases. Overlapping reconnect sockets are counted independently. Another connected device can keep its own share. Old persisted member credentials are never read in this mode. Refresh happens only while a share remains connected.
+
+The desktop app can remember a PAT in its **personal local backend's** secret store and share it automatically on reconnect. Disconnect GitHub clears that local auto-share. Browser-only sign-in lasts for the active connection; reconnect and sign in again. OAuth and Device Flow also remain temporary on the shared server. The team automation GitHub account and team GitHub App configuration remain persisted.
+
+Personal scheduled tasks must run in a local environment. The shared server refuses creating, editing, enabling, running, or firing member-owned tasks; legacy tasks can still be paused or deleted. Owners and admins can choose the shared environment for **team-owned** tasks, which use shared team model providers and the optional team automation GitHub account. They never use a member's personal GitHub connection. Choose a local environment for personal accounts.
+
+**Split Hub/Runner** (`--team-hub-only`) keeps the dedicated privileged hub account and unprivileged runner account. Member GitHub credentials remain encrypted on the hub and support offline refresh for runner-hosted member scheduled tasks. Use this topology when OS-level isolation is required; see [Hub/Runner deployment](./hub-runner-deployment.md).
+
 This document specifies how team features integrate into T3 Code's existing architecture (`apps/server`, `packages/contracts`, `packages/client-runtime`, `apps/web`, and `apps/desktop`), while remaining wire-compatible with the **unmodified upstream mobile app** (`apps/mobile` is intentionally not forked).
 
 It builds directly on T3 Code's core invariants:
@@ -367,7 +379,7 @@ Upstream T3 Code scopes scheduled tasks solely by `environmentId`. In the Teams 
      - If `locked === true`: only `owner`/`admin` may post. If `locked === false`: `owner`/`admin`/`modo` may always post (with readable View), and `regular` when `view.postRule` permits. Mid-turn messages queue in dashed style (`QueuedRunsControl.tsx`) with **no `Send now`** on automation runs; `owner`/`admin`/`modo` (on unlocked threads) retain explicit **`Interrupt`**.
    - **MCP (`team-automation`):** Runs under synthetic principal **`team-automation`** (`"minimal"` default or opt-in `"elevated"` by `owner`/`admin`), never inheriting a human member's session or role.
    - **GitHub:** Uses the optional **dedicated team automation GitHub account** if configured by `owner`/`admin`, or runs cleanly with **zero GitHub credentials** if unconfigured (never borrowing a human member's token).
-3. **Case 2 — Member-Owned Scheduled Tasks (`ownerKind: "member"`, `ownerMemberId: creator.id`):**
+3. **Case 2 — Member-Owned Scheduled Tasks (Split Hub/Runner; personal tasks run locally in Single-Account mode) (`ownerKind: "member"`, `ownerMemberId: creator.id`):**
    - **RBAC & Anti-Hijack Invariant:**
      - **Create:** **Any active team member** (`owner`, `admin`, `modo`, `regular`) can create a member-owned scheduled task on any team `environmentId` and `viewId` they can access/create threads in (using `team:<teamId>:*` providers only; `locked` stays `owner`/`admin` only; never `elevated` MCP).
      - **View:** Everyone who has access to the task's `environmentId` and `viewId` can see the task in **Settings → Scheduled Tasks** / `ThreadAutomationsPanel` (with webhook secrets/tokens strictly masked/redacted for non-owners).
@@ -482,8 +494,8 @@ In a shared environment, a single OS user runs the `t3server` and agent processe
 
 - **Phase 1 (initial implementation):** Per-user **encrypted fine-grained PAT** configured in Settings. This requires zero OAuth App / GitHub App registration for self-hosted teams and unlocks per-user attribution immediately.
 - **Phase 2 (follow-up):** **GitHub OAuth / GitHub App user-to-server tokens** for automatic short-lived token refresh and one-click sign-in.
-- Tokens are encrypted at rest in the Team Server's `ServerSecretStore`, keyed by `memberId`, and never exposed to any other member or read model.
-- **Dedicated Team Scheduled Task GitHub account (optional):** `owner`/`admin` may also configure a separate, optional team-level GitHub credential in `ServerSecretStore` specifically for `team-automation` scheduled-task runs. Scheduled tasks never use a human member's PAT; if no dedicated team automation GitHub account is configured, scheduled-task runs proceed with **no GitHub credentials** (broker returns empty).
+- In Split Hub/Runner mode, member tokens are encrypted at rest in the hub’s `ServerSecretStore`, keyed by `memberId`. In Single-Account mode, they live only in connection-scoped server memory. Neither mode exposes tokens in read models or to other members.
+- **Dedicated Team Scheduled Task GitHub account (optional):** `owner`/`admin` may also configure a separate, optional team-level GitHub credential in `ServerSecretStore` specifically for `team-automation` scheduled-task runs. Team-owned scheduled tasks never use a human member's PAT; if no dedicated team automation GitHub account is configured, scheduled-task runs proceed with **no GitHub credentials** (broker returns empty).
 - When a member initiates a turn on an **attached remote environment** (not the Team Server itself), the Team Server mints a **single-turn, short-lived, scoped credential lease** for that remote environment, valid only for the duration of that `turnId`.
 
 ### Per-turn injection without credential leakage

@@ -1031,6 +1031,7 @@ export function canCurrentMemberCreateTeamScheduledTask(
   if (member === null || member.status !== "active") {
     return false;
   }
+  if (teamState.singleAccountMode && !isTeamAdminRole(member.role)) return false;
   const targetEnv =
     environmentId != null
       ? (teamState.environmentById.get(environmentId) ??
@@ -1055,6 +1056,13 @@ export function canCurrentMemberMutateTeamScheduledTask(input: {
   const member = teamState.currentMember;
   if (member === null || member.status !== "active") return false;
   const meta = teamState.scheduledTaskMetaByTaskId.get(taskId) ?? null;
+  if (
+    teamState.singleAccountMode &&
+    meta?.ownerKind === "member" &&
+    input.action !== "pause" &&
+    input.action !== "delete"
+  )
+    return false;
   if (meta === null && !isTeamAdminRole(member.role)) {
     // Match server fail-closed rule: unattributed/unhydrated team tasks are owner/admin-only.
     return false;

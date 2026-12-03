@@ -1143,6 +1143,7 @@ export type TeamGitHubAppConfigUpdatedPayload = typeof TeamGitHubAppConfigUpdate
  * Safe read model for a connected GitHub identity. Never includes raw tokens or secrets.
  */
 export const TeamGitHubIdentity = Schema.Struct({
+  ephemeral: Schema.optionalKey(Schema.Boolean),
   authMethod: TeamGitHubAuthMethod,
   githubLogin: TrimmedNonEmptyString,
   githubName: Schema.NullOr(TrimmedNonEmptyString),
@@ -1183,7 +1184,7 @@ export type TeamAutomationGitHubIdentityUpdatedPayload =
 
 export const TeamConnectMyGitHubInput = Schema.Struct({
   authMethod: Schema.optionalKey(TeamGitHubAuthMethod),
-  /** Write-only GitHub token (fine-grained PAT in Phase 7a); encrypted in ServerSecretStore. */
+  /** Write-only GitHub token; connection-scoped in trusted-team mode. */
   token: TrimmedNonEmptyString,
   /** Optional GitHub API base URL (defaults to https://api.github.com; supports GHE / testing). */
   apiBaseUrl: Schema.optionalKey(Schema.NullOr(TrimmedNonEmptyString)),
@@ -1420,6 +1421,7 @@ export function resolveTeamQueuedMessageNotificationRecipients(input: {
 }
 
 export const TeamStateSnapshot = Schema.Struct({
+  singleAccountMode: Schema.optionalKey(Schema.Boolean),
   team: Schema.NullOr(TeamWorkspace),
   currentMember: Schema.NullOr(TeamMember),
   members: Schema.Array(TeamMember),

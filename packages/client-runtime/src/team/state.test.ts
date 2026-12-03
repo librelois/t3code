@@ -1738,6 +1738,15 @@ describe("team client-runtime state and presentation", () => {
 
     // Scheduled task RBAC for modo: can create & mutate minimal task, cannot configure privileged or mutate elevated task.
     expect(canCurrentMemberCreateTeamScheduledTask(state, envId)).toBe(true);
+    expect(
+      canCurrentMemberCreateTeamScheduledTask({ ...state, singleAccountMode: true }, envId),
+    ).toBe(false);
+    expect(
+      canCurrentMemberCreateTeamScheduledTask(
+        { ...state, singleAccountMode: true, currentMember: alice },
+        envId,
+      ),
+    ).toBe(true);
     expect(canCurrentMemberConfigurePrivilegedTeamScheduledTask(state)).toBe(false);
     expect(
       canCurrentMemberMutateTeamScheduledTask({

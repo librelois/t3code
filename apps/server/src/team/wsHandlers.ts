@@ -353,6 +353,14 @@ export function makeTeamWsRpcHandlers(
         payload,
         ...(deps?.serverAuth !== undefined ? { serverAuth: deps.serverAuth } : {}),
       }),
+    [TEAM_WS_METHODS.teamReadLocalGitHubShare]: (payload: { teamId: string }) =>
+      teamService.readLocalGitHubShare(payload.teamId),
+    [TEAM_WS_METHODS.teamSaveLocalGitHubShare]: (payload: {
+      teamId: string;
+      credential: Parameters<typeof teamService.saveLocalGitHubShare>[1];
+    }) => teamService.saveLocalGitHubShare(payload.teamId, payload.credential),
+    [TEAM_WS_METHODS.teamClearLocalGitHubShare]: (payload: { teamId: string }) =>
+      teamService.clearLocalGitHubShare(payload.teamId),
     [TEAM_WS_METHODS.teamConnectMyGitHub]: (
       payload: Parameters<typeof teamService.connectMyGitHub>[0]["payload"],
     ) => teamService.connectMyGitHub({ sessionId, payload }),
